@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KPRの仕組み - KIT Power Ranking</title>
+<style>
+:root{--bg:#fff;--fg:#1a1a1a;--mut:#6b6b76;--card:#f4f4f7;--bd:#d8d8de;--ac:#2563eb}
+@media(prefers-color-scheme:dark){:root{--bg:#16161a;--fg:#ececf0;--mut:#9a9aa6;--card:#212127;--bd:#383840;--ac:#6ea0ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.8 system-ui,"Hiragino Sans","Yu Gothic",sans-serif}
+main{max-width:760px;margin:0 auto;padding:24px 16px 80px}
+h1{font-size:24px;margin:0 0 4px}
+h2{font-size:19px;margin:40px 0 8px;padding-top:12px;border-top:1px solid var(--bd)}
+h3{font-size:15px;margin:22px 0 4px}
+a{color:var(--ac)}
+.sub{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px 16px;margin:12px 0}
+code{background:var(--card);border:1px solid var(--bd);border-radius:4px;padding:1px 5px;font-size:13px}
+.f{background:var(--card);border-left:3px solid var(--ac);padding:8px 14px;margin:10px 0;font-family:ui-monospace,monospace;font-size:13px;overflow-x:auto;white-space:pre}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;font-size:14px;margin:8px 0}
+th,td{padding:5px 12px;border-bottom:1px solid var(--bd);text-align:left;white-space:nowrap}
+th{color:var(--mut);font-size:12px}
+ul{padding-left:20px;margin:6px 0}
+nav ol{margin:6px 0;padding-left:20px}
+</style>
+</head>
+<body>
+<main>
+<p class="sub"><a href="./">← 順位表へ戻る</a></p>
+<h1>KPRの仕組み</h1>
+<p class="sub">KPR(KIT Power Ranking)の順位がどう決まるかの説明です。<a href="https://spsp.games/jp/overview">SPSP</a>(スマブラSP プレイヤーランキング)の考え方を参考にしています。</p>
+
+<nav class="card">
+<strong>目次</strong>
+<ol>
+<li><a href="#overview">全体の流れ</a></li>
+<li><a href="#bt">直対評価(勝敗から)</a></li>
+<li><a href="#rank">順位評価(大会の順位から)</a></li>
+<li><a href="#total">総合順位</a></li>
+<li><a href="#data">データの扱い</a></li>
+<li><a href="#diff">SPSPとの違い</a></li>
+</ol>
+</nav>
+
+<h2 id="overview">1. 全体の流れ</h2>
+<p>KPRは、2種類の評価を組み合わせて順位を決めます。</p>
+<ul>
+<li><strong>直対評価</strong>: 試合の勝ち負けと対戦相手の強さから、選手の強さ(レート)を計算します。</li>
+<li><strong>順位評価</strong>: 大会での最終順位から、成績に応じたポイントを計算します。</li>
+</ul>
+<p>それぞれで全選手を並べて順位を付け、その<strong>2つの順位の平均</strong>を総合順位とします。勝敗だけ、順位だけでは見えない強さを、両方から補う考え方です。</p>
+
+<h2 id="bt">2. 直対評価(勝敗から)</h2>
+<p>試合結果を古い順に1試合ずつ処理し、<strong>Glicko2</strong>という方式でレートを更新します。強い相手に勝つほど大きく上がり、弱い相手に負けるほど大きく下がります。</p>
+<div class="tw"><table>
+<tr><th>項目</th><th>内容</th></tr>
+<tr><td>初期値</td><td>レート 1500 / RD 350 / 変動性 0.06 / τ 0.5</td></tr>
+<tr><td>RD</td><td>レートの不確かさ。試合数が増えると小さくなり、更新幅も小さくなります</td></tr>
+<tr><td>復帰加算</td><td>30日以上試合がない選手は、空いた期間に応じてRDを引き上げます(上限128)。久しぶりの復帰では動きやすくなります</td></tr>
+<tr><td>対象外</td><td>DQ(不戦敗)の試合は含めません</td></tr>
+</table></div>
+
+<h3>年度をまたぐとレートが縮む</h3>
+<p>年度(4月1日〜翌3月31日)が1つ変わるごとに、全員のレートについて<strong>初期値1500からの差を半分</strong>にします。</p>
+<div class="f">例: 1854.6 → 年度が変わると 1500 + (1854.6 − 1500) × 0.5 = 1677.3</div>
+<p>新年度に入ると、前年度の貯金が薄まり、新年度の結果で順位が動きやすくなります。</p>
+
+<h3>順位に使うのは「最高値」</h3>
+<p>直対評価の順位は、現在のレートではなく<strong>直近180日間の最高レート</strong>で決めます。直前に調子が悪くても、少し前に出した強さが評価されます。過去の値も、年度をまたいだ分は同じ縮小をかけて比べます。</p>
+
+<h2 id="rank">3. 順位評価(大会の順位から)</h2>
+<p>大会ごとにポイントを計算し、選手ごとに合計します。</p>
+
+<h3>① 勝ち上がりラウンド数</h3>
+<p>最終順位を、トーナメントで何回勝ち上がったかに換算します。たとえば16人の大会では次のとおりです。</p>
+<div class="tw"><table>
+<tr><th>最終順位</th><th>1位</th><th>2位</th><th>3位</th><th>4位</th><th>5〜6位</th><th>7〜8位</th><th>9〜12位</th><th>13〜16位</th></tr>
+<tr><td>勝ち上がり数</td><td>7</td><td>6</td><td>5</td><td>4</td><td>3</td><td>2</td><td>1</td><td>0</td></tr>
+</table></div>
+
+<h3>② 各ラウンドの価値</h3>
+<p>勝ち上がった各ラウンドに価値を付けます。そのラウンドに残っている選手が強いほど、価値は高くなります。選手の強さには直対評価のレート(最上位を2500とした値、未参加は1500)を使い、次の式で価値に変換します。</p>
+<div class="f">価値(r) = log₂(1 + 10^((r − 1700) / 400))    ※ r が350未満なら350として計算</div>
+<div class="tw"><table>
+<tr><th>相手のレート</th><th>1300</th><th>1700</th><th>2100</th><th>2500</th></tr>
+<tr><td>価値</td><td>0.14</td><td>1.00</td><td>3.46</td><td>6.66</td></tr>
+</table></div>
+<p>基準の1700と並ぶ相手を倒すと価値1、400上の相手なら約3.5になります。弱い相手を何人倒しても、強い相手を1人倒す価値には及びません。</p>
+
+<h3>③ 大会の素点</h3>
+<p>勝ち上がった全ラウンドの価値を足し、大会の規模で補正します。</p>
+<div class="f">素点 = (勝ち上がったラウンドの価値の合計) × √(log₂ 参加人数)</div>
+<p>参加者が多い大会ほど、同じ成績でも素点が大きくなります。</p>
+
+<h3>④ 古い大会は軽くする</h3>
+<ul>
+<li><strong>年度係数</strong>: 年度が1つ変わるごとに ×0.5(前年度は0.5、2年前は0.25)。</li>
+<li><strong>時間減衰</strong>: 30日ごとに ×0.96。</li>
+</ul>
+
+<h3>⑤ 上位3大会を満額にする</h3>
+<p>選手ごとに、④の後のポイントが高い大会から並べます。<strong>上位3大会は満額(×1)</strong>、4大会目は×0.3、5大会目は×0.09と、重ねて減衰します。たくさんの大会に出ただけで有利になるのを防ぎ、良い成績を重視します。</p>
+
+<h3>⑥ 合計</h3>
+<p>各大会の獲得ptを合計し、17.5倍して表示します。選手ページで、大会ごとの素点・年度係数・時間減衰後・係数・獲得ptを確認できます。</p>
+
+<h2 id="total">4. 総合順位</h2>
+<div class="f">総合 = (順位評価の順位 + 直対評価の順位) ÷ 2    小さいほど上位</div>
+<ul>
+<li>同じ値のときは、直対評価の順位が上の選手を上にします。</li>
+<li>片方の評価がない選手(試合記録がない、または大会順位がない)は、その順位を「全選手数+1」として計算します。</li>
+<li>順位表には、設定した最小試合数に満たない選手は表示されません。そのため、表示される順位に抜けが出ることがあります。</li>
+</ul>
+
+<h2 id="data">5. データの扱い</h2>
+<ul>
+<li>データは <a href="https://www.start.gg/">start.gg</a> から取得した、シングルスの大会結果です。ダブルスは対象外です。</li>
+<li>DQの試合は、結果に含めません。</li>
+<li>3位以下で、試合記録が1つもない選手は、不参加(暗黙のDQ)として順位評価から除外し、参加人数にも数えません。</li>
+<li>評価の基準日は、取り込まれた大会のうち最新の開催日です。年度係数や時間減衰は、この日を基準に計算します。</li>
+<li>集計に含める大会は管理者が選んでいます。</li>
+</ul>
+
+<h2 id="diff">6. SPSPとの違い</h2>
+<p>SPSPの方式を参考にしていますが、規模に合わせて次の点を変えています。</p>
+<ul>
+<li>Lv1〜5のレベル分けはありません(全員を1つの母集団として扱います)。</li>
+<li>大会のシード順は取得していないため、直対評価のレート順で代用しています。</li>
+<li>年度ごとの係数(順位評価は×0.5、直対評価はレートの差を半分)や、上位3大会を満額とする設定は、KPR独自の設定です。</li>
+<li>各ラウンドに残る選手の集合は、「シード順どおりに勝ち上がった場合の残り選手」で近似しています。</li>
+</ul>
+<p class="sub">計算結果は目安です。大会の規模や参加者の顔ぶれによって、実際の実力と違う順位になることもあります。</p>
+</main>
+</body>
+</html>
